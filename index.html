@@ -3743,7 +3743,8 @@ function say(text, tier) {
 
 // a combo is worth more the longer it is: +0.5 for every extra trick, and +0.25 each time you link a different kind (air, grind, manual)
 const REPEAT_PAY = [1, 0.8, 0.6, 0.45, 0.3, 0.2, 0.12, 0.08];     // doing the same trick again pays less and less; spamming one trick is nearly worthless
-const SPAM_PAY = [1, 0.5, 0.22, 0.1, 0.05, 0.02];   // the Nth time you land the very same trick (same spins, flips, grabs) within 30 seconds or one combo
+const RAIL_CAP = 2800;   // the most one rail ride can earn from sliding alone
+const SPAM_PAY =[1, 0.5, 0.22, 0.1, 0.05, 0.02];   // the Nth time you land the very same trick (same spins, flips, grabs) within 30 seconds or one combo
 const COMBO_MAX = 30;                            // only a safety net: what really stops spamming is that a repeated trick adds almost nothing to the multiplier
 const lineKind = name => /manual/i.test(name) ? 'm' : /Boardslide|50-50|50-0|0-50|Wallride|^Grind/.test(name) ? 'g' : 'a';
 // every NEW trick adds its full +0.5 (and +0.25 for linking a different kind); doing the same trick again adds less each time,
@@ -3770,7 +3771,7 @@ function bank() {
 // ---------- manuals: hold S and Shift on the snow, then keep the balance with A and D ----------
 const shiftDown = () => keys.ShiftLeft || keys.ShiftRight;
 // how hard a manual gets. "ramp" is the seconds of manualling it takes to reach the hardest; it stops getting worse there
-const MANUAL = {ramp:40, spinCap:30,
+const MANUAL = {ramp:40, spinCap:30, ptsCap:3500,
   tip:[3.8, 8.4],      // how strongly leaning pulls you further over: at the start, at the hardest
   wobble:[1.4, 3.7],   // knocks you have to react to
   push:[9, 13.4],      // how hard your correction works
@@ -3793,15 +3794,19 @@ function manualStep(dt) {
   // riding normally lets your legs recover; a quick hop out and back in does not
   if (!S.manual) { S.mTotal = Math.max(0, S.mTotal - 6 * dt); return true; }
   const raw = steerInput(), input = raw > 0.35 ? 1 : raw < -0.35 ? -1 : 0;   // plus = weight back. A stick counts the same as a key
-  S.mT += dt; S.mPts += 600 * dt; S.groundT = 0;             // the combo stays open while you hold it
+  // a manual pays well at first and less the longer you hold it, and stops paying at a ceiling: holding one all run is not a strategy
+  S.mT += dt; S.mPts = Math.min(MANUAL.ptsCap, S.mPts + 600 * Math.max(0.12, 1 / (1 + S.mT / 4)) * dt); S.groundT = 0;             // the combo stays open while you hold it
   keepTricking(dt);                                          // barspin, tapped or held
   const bar = TAPS[0], spun = S.taps[bar.id];
   if (spun.to) {
     spun.at = Math.min(spun.to, spun.at + bar.speed * dt);
     if (spun.at >= spun.to) {
       const n = Math.round(spun.to / TAU), name = 'Manual ' + howMany(n) + bar.name;
-      const repeats = S.line.filter(l => l.name === name).length;
-      S.line.push({name, bars:n, pts:Math.round(bar.pts * Math.pow(n, 1.5) * REPEAT_PAY[Math.min(repeats, REPEAT_PAY.length - 1)])}); say(name + '!');
+      const key = 'mbar' + n, now = S.clock || 0;
+      S.recent = S.recent.filter(r => now - r.t < 30);
+      const repeats = Math.max(S.recent.filter(r => r.k === key).length, S.line.filter(l => l.name === name).length);   // same spin again, in this combo or the last 30 s, pays less
+      S.recent.push({k:key, t:now});
+      S.line.push({name, bars:n, key, pts:Math.round(bar.pts * Math.pow(n, 1.5) * SPAM_PAY[Math.min(repeats, SPAM_PAY.length - 1)])}); say(name + '!');
       S.taps[bar.id] = {at:0, to:0};
     }
   }
@@ -4129,8 +4134,12 @@ function leaveRail(hop) {
   sfx.railOff();
   endStance();
   if (S.railT > 0.2) {
-    const halves = Math.round(S.railTurn / Math.PI);
-    S.line.push({name:(halves ? halves * 180 + ' ' : '') + grindName(), pts:Math.round(S.railPts + 300 * halves)});
+    const halves = Math.round(S.railTurn / Math.PI), gname = (halves ? halves * 180 + ' ' : '') + grindName();
+    const key = 'g' + gname, now = S.clock || 0;                  // hitting the same grind again and again pays less, like any repeated trick
+    S.recent = S.recent.filter(r => now - r.t < 30);
+    const repeats = Math.max(S.recent.filter(r => r.k === key).length, S.line.filter(l => l.key === key).length);
+    S.recent.push({k:key, t:now});
+    S.line.push({name:gname, key, pts:Math.round((S.railPts + 300 * halves) * SPAM_PAY[Math.min(repeats, SPAM_PAY.length - 1)])});
   }
   const wall = S.rail.kind === 'wall';
   const yaw = S.slideRot + (wall ? 0 : Math.PI / 2), k = Math.round(yaw / Math.PI - 0.001);   // a tie rides out forwards
@@ -4183,7 +4192,8 @@ function grindStep(dt) {
   const had = S.grabs.length;
   holdPose(dt);
   if (S.grabs.length > had) { const name = 'Grind ' + S.grabs[had]; S.line.push({name, pts:500}); say(name + '!'); }
-  S.railPts += 1000 * dt * (S.grab && S.heldT >= 0.25 ? 1.5 : 1) * (manual ? 1.5 : 1) * (S.rs !== 'both' ? 1.5 : 1);
+  // the first seconds on a rail pay the most, a long rail pays less and less, and one rail ride tops out
+  S.railPts = Math.min(RAIL_CAP, S.railPts + 1000 / (1 + S.railT / 2.5) * dt * (S.grab && S.heldT >= 0.25 ? 1.5 : 1) * (manual ? 1.5 : 1) * (S.rs !== 'both' ? 1.5 : 1));
 
   if (manual) {                                  // balancing: you drift slowly toward the side you lean
     // tuning: steady drift, how much leaning speeds it up, how hard A/D push
