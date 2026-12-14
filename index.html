@@ -3512,9 +3512,19 @@ const steerInput = () => either((keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), padSt
 const railInput = () => either((keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0), padRail);
 // ---------- wipeouts: blood on the snow (setting, off by default), and in first person the camera stays put while you tumble away, with an alarm ----------
 const bloodPool = (() => {
-  const g = new THREE.Group(), geo = new THREE.CircleGeometry(1, 9), items = [];
+  // an uneven puddle with a few flung drops round it, painted once and tinted red per splat
+  const blob = canvasTex(128, 128, (g, w, h) => {
+    let s = 7; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    const lobe = (x, y, rad) => { const gr = g.createRadialGradient(x, y, rad * 0.15, x, y, rad); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.7, 'rgba(255,255,255,0.97)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, rad, 0, 6.3); g.fill(); };
+    lobe(64, 64, 30);
+    for (let i = 0; i < 9; i++) { const a = r() * 6.3, d = 14 + r() * 16; lobe(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, 9 + r() * 12); }
+    for (let i = 0; i < 12; i++) { const a = r() * 6.3, d = 38 + r() * 22; lobe(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, 2 + r() * 4); }
+    for (let i = 0; i < 3; i++) { const a = r() * 6.3; for (let k = 0; k < 5; k++) lobe(64 + Math.cos(a) * (30 + k * 7), 64 + Math.sin(a) * (30 + k * 7), 5 - k * 0.8); }   // a streak
+  });
+  blob.encoding = THREE.LinearEncoding;
+  const g = new THREE.Group(), geo = new THREE.PlaneGeometry(2, 2), items = [];
   for (let i = 0; i < (LITE ? 140 : 220); i++) {
-    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({color:i % 3 ? 0x7a0c12 : 0x5c080c, transparent:true, opacity:0.93, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2, fog:true}));
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({map:blob, color:i % 3 ? 0x7a0c12 : 0x5c080c, transparent:true, opacity:0.93, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2, fog:true}));
     m.visible = false; g.add(m); items.push(m);
   }
   scene.add(g); return {items, n:0};
@@ -3558,14 +3568,67 @@ const goreSys = (() => {
   for (const [x, y, z, rz, len] of [[0.02, 0.215, 0.02, 0.5, 0.15], [0.07, 0.19, 0.0, -0.9, 0.09], [-0.05, 0.2, 0.04, 1.3, 0.08]]) {
     const c = new THREE.Mesh(new THREE.BoxGeometry(len, 0.012, 0.012), gb); c.position.set(x, y, z); c.rotation.z = rz; gash.add(c);
   }
+  // the skull has split: a raw red wound through the helmet with jagged bone sticking out of it
+  const boneM = new THREE.MeshStandardMaterial({color:0xe8e1cc, roughness:0.5}), woundM = new THREE.MeshStandardMaterial({color:0x6e0f17, roughness:0.28, metalness:0.05}), rawM = new THREE.MeshStandardMaterial({color:0xb02a35, roughness:0.25, metalness:0.05});
+  const wound = new THREE.Mesh(new THREE.CircleGeometry(0.095, 14), woundM); wound.rotation.x = -Math.PI / 2; wound.position.set(0.01, 0.222, 0.01); wound.scale.set(1.2, 1, 0.9); gash.add(wound);
+  const woundIn = new THREE.Mesh(new THREE.CircleGeometry(0.06, 12), rawM); woundIn.rotation.x = -Math.PI / 2; woundIn.position.set(0.01, 0.2235, 0.01); gash.add(woundIn);
+  for (const [x, z, h, lean, turn] of [[-0.04, 0.0, 0.11, 0.35, 0.4], [0.0, 0.04, 0.14, -0.15, 2.1], [0.06, -0.005, 0.1, -0.45, 1.2], [0.02, -0.045, 0.085, 0.2, 3.5], [-0.015, 0.02, 0.09, -0.5, 4.6]]) {
+    const shard = new THREE.Mesh(new THREE.ConeGeometry(0.022, h, 4), boneM); shard.position.set(x + 0.01, 0.222 + h / 2 - 0.01, z + 0.01); shard.rotation.set(lean * Math.cos(turn), turn, lean * Math.sin(turn)); gash.add(shard);
+  }
   gash.visible = false; head.add(gash);
   const headProp = head.clone(true); headProp.visible = false;
+  { const cap = new THREE.Group(); cap.position.y = -0.112; headProp.add(cap);                    // the torn neck on the head that has come off
+    cap.add(new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.064, 0.04, 12), woundM));
+    const face = new THREE.Mesh(new THREE.CircleGeometry(0.056, 12), rawM); face.rotation.x = Math.PI / 2; face.position.y = -0.0205; cap.add(face);
+    const nub = new THREE.Mesh(new THREE.CylinderGeometry(0.017, 0.02, 0.05, 8), boneM); nub.position.set(0.004, -0.05, 0.01); cap.add(nub); }
   const parts = [mk(headProp, 0.07, 'head'), mk(armProp, 0.08, 'limb')];
-  const dropGeo = new THREE.TetrahedronGeometry(0.017), dropMat = new THREE.MeshBasicMaterial({color:0xa5121b});
+  const dropGeo = new THREE.SphereGeometry(0.014, 6, 4), dropMat = new THREE.MeshBasicMaterial({color:0x8e0d15});          // round drops, not chunks
   const drops = []; for (let i = 0; i < (LITE ? 240 : 400); i++) drops.push(mk(new THREE.Mesh(dropGeo, dropMat), 0.03, 'drop'));
-  return {parts, drops, gash, headProp, armProp, n:0};
+  const chipGeo = new THREE.BoxGeometry(0.024, 0.012, 0.04), chips = []; for (let i = 0; i < 28; i++) chips.push(mk(new THREE.Mesh(chipGeo, boneM), 0.02, 'chip'));   // splinters of bone
+  return {parts, drops, chips, gash, headProp, armProp, n:0, cn:0};
 })();
 const gwp = new THREE.Vector3(), gwq = new THREE.Quaternion(), gwi = new THREE.Vector3();
+// ----- what a bad injury shows underneath: a neck stump with the spine sticking out of it, and a chest with the ribs out -----
+const anat = (() => {
+  const mat = (c, r, m = 0) => new THREE.MeshStandardMaterial({color:c, roughness:r, metalness:m});
+  const bone = mat(0xe8e1cc, 0.5), flesh = mat(0x7d151d, 0.3, 0.05), raw = mat(0xb02a35, 0.25, 0.05), dark = mat(0x3d070c, 0.3), pink = mat(0xc8767a, 0.4), cloth = mat(0x15171c, 0.8);
+  const at = (geo, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); return o; };
+  const stump = new THREE.Group(); stump.visible = false; riderIn.add(stump);                  // in the collar's own space (y runs up the neck)
+  stump.add(at(new THREE.CylinderGeometry(0.06, 0.068, 0.045, 14), flesh, 0, 0, 0));
+  stump.add(at(new THREE.CylinderGeometry(0.052, 0.052, 0.01, 14), raw, 0, 0.026, 0));       // the raw cut face
+  stump.add(at(new THREE.CylinderGeometry(0.018, 0.022, 0.075, 10), bone, 0.004, 0.065, 0.012, 0.18, 0, -0.1));   // the spine, snapped off and standing up
+  stump.add(at(new THREE.CylinderGeometry(0.011, 0.011, 0.02, 8), dark, 0.002, 0.103, 0.01, 0.18, 0, -0.1));
+  stump.add(at(new THREE.CylinderGeometry(0.012, 0.012, 0.045, 8), pink, -0.03, 0.045, -0.02, 0.4, 0, 0.3));     // the windpipe
+  for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2;                                // torn flesh round the edge
+    stump.add(at(new THREE.ConeGeometry(0.014, 0.04, 5), i % 2 ? flesh : raw, Math.cos(a) * 0.052, 0.04, Math.sin(a) * 0.052, Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5)); }
+  const ribs = new THREE.Group(); ribs.visible = false; riderIn.add(ribs);                    // in the torso's own space (x right, y up the spine, z out of the back)
+  const wound = at(new THREE.SphereGeometry(0.17, 18, 10), dark, 0, 0, 0.115); wound.scale.set(1, 1.05, 0.3); ribs.add(wound);
+  const inner = at(new THREE.SphereGeometry(0.14, 16, 10), raw, 0, 0, 0.13); inner.scale.set(1, 1.05, 0.26); ribs.add(inner);
+  ribs.add(at(new THREE.CylinderGeometry(0.014, 0.014, 0.33, 8), bone, 0, 0, 0.195));         // the spine
+  for (let i = 0; i < 8; i++) ribs.add(at(new THREE.SphereGeometry(0.021, 8, 6), bone, 0, -0.14 + i * 0.04, 0.2));      // its bumps
+  for (let i = 0; i < 6; i++) {                                                               // six pairs of ribs, curving out of the back
+    const y = -0.1 + i * 0.043, R = 0.098 + 0.014 * Math.sin(i / 5 * Math.PI);
+    ribs.add(at(new THREE.TorusGeometry(R, 0.0085, 6, 22, Math.PI * 1.12), bone, 0, y, 0.1, Math.PI / 2, 0, -0.06));
+  }
+  for (const [x, y, rz, w] of [[0.15, 0.05, 0.5, 0.07], [-0.15, 0.0, -0.4, 0.08], [0.0, 0.17, 0.1, 0.09], [0.0, -0.17, 0.05, 0.09], [0.12, -0.13, -0.6, 0.06]])      // flaps of torn jacket
+    ribs.add(at(new THREE.BoxGeometry(w, 0.004, 0.055), cloth, x, y, 0.14, 0.5, 0, rz));
+  return {stump, ribs};
+})();
+const gq = new THREE.Quaternion();
+function placeGore(rings) {                                      // keeps the stump on the collar and the open chest on the back, every frame
+  const k = goreInj && goreInj.kind;
+  anat.stump.visible = k === 'head'; anat.ribs.visible = k === 'ribs';
+  if (k === 'head') { anat.stump.position.copy(collarTube.position); anat.stump.quaternion.copy(collarTube.quaternion); anat.stump.translateY(0.075); anat.stump.scale.setScalar(1.45); }
+  if (k === 'ribs') { const i = Math.round(0.45 * rings); anat.ribs.position.copy(torso.path[i]); frameTurn(i, anat.ribs.quaternion); }
+}
+function goreChips(from, n, spread) {                            // splinters of bone thrown out
+  for (let i = 0; i < n; i++) {
+    const o = goreSys.chips[goreSys.cn++ % goreSys.chips.length];
+    o.m.position.copy(from); o.on = true; o.rest = false; o.drip = 1e9; o.m.visible = true;
+    o.v.set((Math.random() - 0.5) * spread, 2 + Math.random() * 3, -(S.v * 0.6 + (Math.random() - 0.3) * 3));
+    o.w.set((Math.random() - 0.5) * 16, (Math.random() - 0.5) * 16, (Math.random() - 0.5) * 16);
+  }
+}
 function goreDrop(p, spread, up, vy0) {
   const o = goreSys.drops[goreSys.n++ % goreSys.drops.length];
   o.m.position.copy(p); o.v.set((Math.random() - 0.5) * spread, (vy0 || 0.5) + up * Math.random(), (Math.random() - 0.5) * spread); o.on = true; o.rest = false; o.m.visible = true;
@@ -3586,7 +3649,7 @@ function launch(o, from, spread, up, quat) {
   o.w.set((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14, (Math.random() - 0.5) * 14);
 }
 function goreBurst() {
-  const kind = window.GORE_FORCE || ['head', 'head', 'head', 'arm', 'arm', 'neck', 'crack', 'crack', 'twist'][Math.floor(Math.random() * 9)];
+  const kind = window.GORE_FORCE || ['head', 'head', 'head', 'ribs', 'ribs', 'ribs', 'crack', 'crack', 'arm', 'neck'][Math.floor(Math.random() * 10)];
   const arm = Math.random() < 0.5 ? 0 : 1;
   goreInj = {kind, arm, t:0, gush:0};
   riderIn.updateMatrixWorld(true);
@@ -3599,30 +3662,37 @@ function goreBurst() {
     launch(goreSys.parts[1], gwi, 5, 4, null); goreSys.parts[1].m.rotation.set(Math.random() * 3, 0, Math.random() * 3);
     goreSound('thump');
   } else if (kind === 'neck' || kind === 'twist') goreSound('crack');
-  else { goreSys.gash.visible = true; goreSound('thump'); }
+  else if (kind === 'ribs') { goreSound('crack'); setTimeout(() => goreSound('thump'), 90); }
+  else { goreSys.gash.visible = true; goreSound('crack'); setTimeout(() => goreSound('thump'), 70); }
   for (let i = 0; i < 26; i++) splat(S.x, S.d, 0.25 + Math.random() * 0.6);                    // a big red mess on the snow
-  riderIn.updateMatrixWorld(true); gushPoint(gwp);
+  riderIn.updateMatrixWorld(true); placeGore(torso.path.length - 1); riderIn.updateMatrixWorld(true); gushPoint(gwp);
   for (let i = 0; i < 70; i++) goreDrop(gwp, 5, 5, 2.5);                                         // and a spray as it happens
+  if (kind === 'head' || kind === 'crack' || kind === 'ribs') goreChips(gwp, kind === 'ribs' ? 10 : 7, 5);   // splinters of bone
 }
 function endInjury() {
   if (!goreInj) return;
-  arms[goreInj.arm].end.visible = true; goreSys.gash.visible = false; goreInj = null;
+  arms[goreInj.arm].end.visible = true; goreSys.gash.visible = false; anat.stump.visible = anat.ribs.visible = false; goreInj = null;
 }
 function gushPoint(out) {
   const k = goreInj.kind;
-  if (k === 'head') return collarTube.getWorldPosition(out);
+  if (k === 'head') return anat.stump.getWorldPosition(out).addScaledVector(new THREE.Vector3(0, 0.08, 0), 1);
+  if (k === 'ribs') return anat.ribs.getWorldPosition(out).addScaledVector(new THREE.Vector3(0, 0.05, 0), 1);
   if (k === 'arm') { out.copy(arms[goreInj.arm].from); return riderIn.localToWorld(out); }
   return head.getWorldPosition(out).addScaledVector(new THREE.Vector3(0, 0.12, 0), 1);
 }
 function goreTick(dt) {
   if (goreInj && dt > 0) {
     goreInj.t += dt; goreInj.gush -= dt;
-    if (goreInj.gush <= 0 && goreInj.t < 4.5 && goreInj.kind !== 'twist' && goreInj.kind !== 'neck') {
+    const k = goreInj.kind, bleeds = k !== 'twist' && k !== 'neck';
+    if (goreInj.gush <= 0 && goreInj.t < 6 && bleeds) {
       goreInj.gush = 0.02; riderIn.updateMatrixWorld(true); gushPoint(gwp);
-      const n = goreInj.kind === 'crack' ? 5 : Math.max(3, Math.round(10 - goreInj.t * 1.5)); for (let i = 0; i < n; i++) goreDrop(gwp, 2.6, 4.5, 2);
+      const beat = Math.pow(Math.max(0, Math.sin(goreInj.t * 12)), 2), fade = Math.max(0.3, 1 - goreInj.t / 6);     // a heartbeat: the blood comes in spurts
+      const n = Math.round((k === 'crack' ? 4 + 4 * beat : 5 + 10 * beat) * fade);
+      for (let i = 0; i < n; i++) goreDrop(gwp, k === 'head' ? 1.5 : 2.6, k === 'head' ? 3.5 + 7 * beat : 4.5, k === 'head' ? 2.5 : 2);   // from the neck it fountains straight up
     }
+    if (bleeds && goreInj.t < 5 && ((goreInj.pool = (goreInj.pool ?? 0) - dt) <= 0)) { goreInj.pool = 0.09; splat(S.x, S.d, 0.3 + goreInj.t * 0.14 + Math.random() * 0.3); }    // a pool spreading round the body
   }
-  for (const o of [...goreSys.parts, ...goreSys.drops]) {
+  for (const o of [...goreSys.parts, ...goreSys.drops, ...goreSys.chips]) {
     if (!o.on) continue;
     const m = o.m;
     if (!o.rest) {
@@ -3633,13 +3703,13 @@ function goreTick(dt) {
       if (m.position.y < gy) {
         m.position.y = gy;
         if (o.kind === 'drop') { o.on = false; m.visible = false; if (Math.random() < 0.65) splat(m.position.x, -m.position.z, 0.08 + Math.random() * 0.16); continue; }
-        if (Math.abs(o.v.y) > 1.8) { splat(m.position.x, -m.position.z, 0.3); o.v.y *= -0.3; o.v.x *= 0.55; o.v.z *= 0.55; o.w.multiplyScalar(0.55); }
-        else { o.v.set(0, 0, 0); o.w.set(0, 0, 0); o.rest = true; splat(m.position.x, -m.position.z, 0.35); }
+        if (Math.abs(o.v.y) > 1.8) { if (o.kind !== 'chip') splat(m.position.x, -m.position.z, 0.3); o.v.y *= -0.3; o.v.x *= 0.55; o.v.z *= 0.55; o.w.multiplyScalar(0.55); }
+        else { o.v.set(0, 0, 0); o.w.set(0, 0, 0); o.rest = true; if (o.kind !== 'chip') splat(m.position.x, -m.position.z, 0.35); }
       }
     }
   }
 }
-function clearGore() { endInjury(); goreSys.headProp.visible = false; for (const o of [...goreSys.parts, ...goreSys.drops]) { o.on = false; o.m.visible = false; } }
+function clearGore() { endInjury(); goreSys.headProp.visible = false; for (const o of [...goreSys.parts, ...goreSys.drops, ...goreSys.chips]) { o.on = false; o.m.visible = false; } }
 const collapseBone = (b, restAt, now) => { b.matrix.makeScale(0.001, 0.001, 0.001); b.matrix.setPosition(now.x - restAt.x * 0.001, now.y - restAt.y * 0.001, now.z - restAt.z * 0.001); b.matrixWorldNeedsUpdate = true; };
 let S, mode = 'menu', best = 0, showroom = false, orbit = 2.2;
 try { best = +localStorage.getItem(PARK.bestKey) || 0; } catch (e) {}
@@ -3673,7 +3743,8 @@ function say(text, tier) {
 
 // a combo is worth more the longer it is: +0.5 for every extra trick, and +0.25 each time you link a different kind (air, grind, manual)
 const REPEAT_PAY = [1, 0.8, 0.6, 0.45, 0.3, 0.2, 0.12, 0.08];     // doing the same trick again pays less and less; spamming one trick is nearly worthless
-const COMBO_MAX = 30;                             // only a safety net: what really stops spamming is that a repeated trick adds almost nothing to the multiplier
+const SPAM_PAY = [1, 0.5, 0.22, 0.1, 0.05, 0.02];   // the Nth time you land the very same trick (same spins, flips, grabs) within 30 seconds or one combo
+const COMBO_MAX = 30;                            // only a safety net: what really stops spamming is that a repeated trick adds almost nothing to the multiplier
 const lineKind = name => /manual/i.test(name) ? 'm' : /Boardslide|50-50|50-0|0-50|Wallride|^Grind/.test(name) ? 'g' : 'a';
 // every NEW trick adds its full +0.5 (and +0.25 for linking a different kind); doing the same trick again adds less each time,
 // so a long varied combo keeps growing, but spinning the same 180 over and over does not
@@ -3681,7 +3752,7 @@ function comboMult(line) {
   const seen = {};
   let mult = 1;
   for (let i = 0; i < line.length; i++) {
-    const n = seen[line[i].name] = (seen[line[i].name] || 0) + 1, fresh = REPEAT_PAY[Math.min(n - 1, REPEAT_PAY.length - 1)];
+    const id = line[i].key ?? line[i].name.replace(/^Fakie /, ''), n = seen[id] = (seen[id] || 0) + 1, fresh = REPEAT_PAY[Math.min(n - 1, REPEAT_PAY.length - 1)];
     if (i) mult += fresh * (0.5 + (lineKind(line[i].name) !== lineKind(line[i - 1].name) ? 0.25 : 0));
   }
   return Math.min(COMBO_MAX, mult);
@@ -3763,7 +3834,7 @@ function takeOff() {
 
 // ---------- falling: the rider and the scooter part company. "time" is how long before you are back up ----------
 // small = a tumble off the snow or a low hop, big = off a real jump, rail = the scooter catches on a thin rail
-const CRASH = {small:{time:1.4, keep:0.5, brake:12}, big:{time:1.8, keep:0.55, brake:13}, rail:{time:1.3, keep:0.2, brake:3}};   // a wipeout throws you a few metres, not across the park
+const CRASH = {small:{time:2.0, keep:0.7, brake:7}, big:{time:2.4, keep:0.7, brake:7}, rail:{time:1.3, keep:0.2, brake:3}};   // a wipeout: you drop and slide on your front, a few metres, you do not cartwheel
 const onSlope = x => Math.max(-HALF_WIDTH, Math.min(HALF_WIDTH, x));
 function crash(rail, forward, toward) {
   const air = S.state === 'air', stance = S.sw ? Math.PI : 0;
@@ -3781,18 +3852,20 @@ function crash(rail, forward, toward) {
   else if (kind === 'small') Object.assign(board, {vh:1, vx:-side * 1.4, vd:speed * 0.35, wy:side, wr:side * 3});
   else board.vd = speed * 0.18;                                                              // jams almost where it is
   board.vy = board.vh - speed * SLOPE;                   // it starts off moving with the hill
-  S.wreck = {kind, t:0, side, front:forward ?? tilt < -0.4, yaw, tilt, vy:S.vy + (thin ? 0 : kind === 'big' ? 2.8 : 1.8), vx:side * (rail ? 1.4 : 2.2), board,
-             rail:thin ? rail : null, tum:0, spinV:thin ? 0 : -side * Math.min(15, 6 + speed * 0.4) * (S.flip < 0 ? -1 : 1), bn:0};
+  // off the scooter you land flat on your front and slide along the snow (no rolling or cartwheeling); a rail still catches the scooter
+  S.wreck = {kind, t:0, side, front:thin ? (forward ?? tilt < -0.4) : true, yaw, tilt, vy:S.vy + (thin ? 0 : kind === 'big' ? 1 : 0.3), vx:side * (rail ? 1.4 : 1.2), board,
+             rail:thin ? rail : null, tum:0, spinV:0, bn:0, slide:!thin};
   S.v = kind === 'rail' ? Math.min(3.6, speed * CRASH.rail.keep) : speed * CRASH[kind].keep;
   S.state = 'crash'; S.crashT = CRASH[kind].time; S.line = []; S.charge = 0; S.manual = false; S.mTotal = 0; say('Wipeout! Line lost'); sfx.crash(kind, speed);
-  if (opt.blood === 'On' && kind !== 'rail') { for (let i = 0; i < (kind === 'big' ? 14 : 7); i++) splat(S.x, S.d, 0.12 + Math.random() * 0.22); S.wreck.bt = 0; }
+  if (opt.blood === 'On' && kind !== 'rail') for (let i = 0; i < (kind === 'big' ? 14 : 7); i++) splat(S.x, S.d, 0.12 + Math.random() * 0.22);
+  if ((opt.blood === 'On' || opt.gore === 'On') && kind !== 'rail') S.wreck.bt = 0;       // a red smear along the snow where you slide
 }
 
 function wreckStep(dt) {
   const w = S.wreck, b = w.board;
   w.t += dt; S.crashT -= dt;
   if (opt.gore === 'On' && !w.gore && w.kind !== 'rail' && w.t > 0.1 && (w.kind === 'big' || S.v > 3)) { w.gore = true; goreBurst(); }
-  if (opt.blood === 'On' && w.bt !== undefined && S.v > 1.2 && w.t < 1.8 && (w.bt -= dt) <= 0) { w.bt = 0.07; splat(S.x, S.d, 0.08 + Math.random() * 0.16); }
+  if ((opt.blood === 'On' || opt.gore === 'On') && w.bt !== undefined && S.v > 1.2 && w.t < 3 && (w.bt -= dt) <= 0) { w.bt = 0.06; splat(S.x, S.d, (w.gore ? 0.18 : 0.08) + Math.random() * 0.2); }
   // the rider drops to the snow, then slides on it and slows down. Real gravity, so a jump lip launches rather than snaps
   const floor = S.y <= ground(S.x, S.d) + 0.03;
   S.v = Math.max(0, S.v - (floor ? CRASH[w.kind].brake : 1) * dt); w.vx *= Math.exp(-1.6 * dt);
@@ -3969,15 +4042,18 @@ function scoreAir(clean, bigAir) {
              : deg ? String(deg) : '';
     const extras = done.map(t => howMany(t.n) + t.name);
     name = [name, ...extras].filter(Boolean).join(' ') || (S.grabs.length ? 'Air' : 'Straight air');
-    // repeating the same kind of trick pays less
-    const key = [S.takeoffSw, flips ? Math.sign(S.flip) : 0, deg ? Math.sign(S.spin) : 0, flips ? 'f' : '', deg ? 's' : '', ...done.map(t => t.id)].join();
-    const repeats = S.recent.filter(k => k === key).length;
-    pts *= REPEAT_PAY[Math.min(repeats, REPEAT_PAY.length - 1)];
-    S.recent = [...S.recent, key].slice(-8);
+    // the same trick again and again pays almost nothing: it does not matter which way you spin, or whether you are fakie.
+    // Counted over this combo and over the last half minute, whichever is worse, so hopping side to side doing 180s is worth next to nothing
+    const key = [flips ? 'f' + flips : '', deg ? 's' + deg : '', ...done.map(t => t.id + t.n), S.grabs.slice().sort().join('+')].join();
+    const now = S.clock || 0;
+    S.recent = S.recent.filter(r => now - r.t < 30);
+    const repeats = Math.max(S.recent.filter(r => r.k === key).length, S.line.filter(l => l.key === key).length);
+    const spam = SPAM_PAY[Math.min(repeats, SPAM_PAY.length - 1)];
+    S.recent.push({k:key, t:now});
     if (S.takeoffSw && !tomahawk) name = 'Fakie ' + name;
     if (S.grabs.length) name += ' ' + S.grabs.join(' + ');
-    pts = Math.round(clean ? pts * 1.15 + 600 : pts * 0.75);
-    S.line.push({name, pts});
+    pts = Math.round((clean ? pts * 1.15 + 600 * Math.min(1, S.airT / 1.2) : pts * 0.75) * spam);     // the clean-landing bonus grows with air time (a tiny hop earns little), and the whole thing shrinks if you repeat it
+    S.line.push({name, pts, key});
     say(name + (clean ? ' - clean!' : ' - sketchy'));
   }
 }
@@ -6155,6 +6231,7 @@ function poseRider(dt, p) {
   frameTurn(rings, collarTube.quaternion);
   head.position.copy(neck).addScaledVector(top.along, 0.11); head.position.z -= 0.012;
   head.rotation.set(lean * 0.2 - nod, look - twist * 0.5, -roll * 0.35, 'YXZ');
+  placeGore(rings);
 
   // legs
   const mix = (name, v, k = 170, c = 22) => v.set(spring(name + 'x', v.x, dt, k, c), spring(name + 'y', v.y, dt, k, c), spring(name + 'z', v.z, dt, k, c));
@@ -6226,12 +6303,17 @@ const shift = new THREE.Vector3();
 const loose = new THREE.Group(), hub = new THREE.Group();
 loose.rotation.order = 'YXZ'; hub.position.set(0, -0.45, 0.6); loose.add(hub); scene.add(loose);
 function drawWreck(w) {
-  const k0 = clamp01(w.t / 0.34), k = k0 * k0 * (3 - 2 * k0);                     // going down
+  const k0 = clamp01(w.t / (w.slide ? 0.2 : 0.34)), k = k0 * k0 * (3 - 2 * k0);   // going down
   const lie = w.front ? -(Math.PI / 2 + slopeAngle) : Math.PI / 2 - slopeAngle;   // flat to the slope, front or back
-  const rl = w.rail ? 0 : clamp01(Math.abs(w.spinV) / 3.2);                         // 1 while still rolling, 0 once it has settled
-  yawG.rotation.y = -(w.yaw + wrap(S.dir + w.side * 0.3 - w.yaw) * k + w.side * 0.25 * Math.max(0, w.t - 0.3) + (w.tum || 0) * 0.45 * rl);
-  const base = w.tilt + (lie - w.tilt) * k;
-  tiltG.rotation.set(base + wrap(w.tilt + (w.tum || 0) - base) * rl, w.side * (w.kind === 'rail' ? 0.75 : 0.35) * k + Math.sin((w.tum || 0) * 0.7) * 0.9 * rl, 0);
+  const rl = w.rail || w.slide ? 0 : clamp01(Math.abs(w.spinV) / 3.2);              // 1 while still rolling, 0 once it has settled (a fall slides, it does not roll)
+  if (w.slide) {                                                                  // face down on the snow, head first along the way you were going
+    yawG.rotation.y = -(w.yaw + wrap(S.dir - w.yaw) * k);
+    tiltG.rotation.set(w.tilt + (lie - w.tilt) * k, 0, 0);
+  } else {
+    yawG.rotation.y = -(w.yaw + wrap(S.dir + w.side * 0.3 - w.yaw) * k + w.side * 0.25 * Math.max(0, w.t - 0.3) + (w.tum || 0) * 0.45 * rl);
+    const base = w.tilt + (lie - w.tilt) * k;
+    tiltG.rotation.set(base + wrap(w.tilt + (w.tum || 0) - base) * rl, w.side * (w.kind === 'rail' ? 0.75 : 0.35) * k + Math.sin((w.tum || 0) * 0.7) * 0.9 * rl, 0);
+  }
   root.position.y -= 0.8 * k; root.rotation.z = 0;
   body.rotation.x = 0; body.position.set(0, -1, 0); rider.rotation.y = 0;
   if (goreInj && goreInj.kind === 'neck') head.rotation.set(0.55, 0.3, 1.3 * (w.side || 1));      // head hanging at an angle it should not

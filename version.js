@@ -1,1 +1,1 @@
-window.POWDER_VERSION = 105;
+window.POWDER_VERSION = 106;
