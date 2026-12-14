@@ -29,15 +29,15 @@
   #dash .bar i{display:block;height:100%;width:0;background:#f6f7f2}
   #dash .clock{font-size:29px;margin-top:12px}
   @media (max-width:1100px){#dash{transform:scale(.7)}}
-  #line{bottom:64px;left:0;width:calc(100% - 470px);line-height:1.05;text-align:center;font:italic 400 26px Knewave,system-ui;color:#fff;text-shadow:0 3px 0 #0a1024,0 0 14px #0a1024e6,0 0 3px #0a1024;letter-spacing:.02em}
+  #line{bottom:64px;left:0;width:calc(100% - 470px);line-height:1.05;text-align:center;font:italic 400 19px Knewave,system-ui;color:#fff;text-shadow:0 3px 0 #0a1024,0 0 14px #0a1024e6,0 0 3px #0a1024;letter-spacing:.02em}
   .rb{background:linear-gradient(90deg,#ff4d4d,#ffd23f,#3cd97a,#35b8ff,#b266ff,#ff4d4d)!important;background-size:200% 100%!important;-webkit-background-clip:text!important;background-clip:text!important;color:transparent!important;-webkit-text-fill-color:transparent!important;text-shadow:none!important;animation:rb 1.1s linear infinite;filter:drop-shadow(0 3px 0 #0a1024) drop-shadow(0 0 10px #0a1024)}
   @keyframes rb{to{background-position:200% 0}}
-  #pop{top:20%;left:22px;max-width:75%;font:400 clamp(28px,4.6vw,56px)/1.08 Knewave,system-ui;color:#fff;text-shadow:0 2px 3px #102b35cc,0 0 18px #102b3580;transform:rotate(-3deg);opacity:0;transition:opacity .25s}
+  #pop{top:20%;left:22px;max-width:60%;font:400 clamp(18px,2.4vw,32px)/1.08 Knewave,system-ui;color:#fff;text-shadow:0 2px 3px #102b35cc,0 0 18px #102b3580;transform:rotate(-3deg);opacity:0;transition:opacity .25s}
   #score{font-family:Knewave,system-ui;font-weight:400;font-size:50px;line-height:1;color:#fff;text-shadow:0 3px 0 #0a1024,0 0 14px #0a1024e6,0 0 3px #0a1024}
   #best{top:68px;color:#fff;opacity:.95;font-weight:700;text-shadow:0 2px 0 #0a1024,0 0 8px #0a1024cc}
   #charge{bottom:40px;left:50%;width:180px;height:8px;margin-left:-90px;background:#0002;border-radius:4px}
   #charge div{height:100%;width:0;background:#ff6a3d;border-radius:4px}
-  #grind{top:17%;width:100%;text-align:center;font-size:26px;font-style:italic;color:#c4470a}
+  #grind{top:17%;width:100%;text-align:center;font-size:18px;font-style:italic;color:#c4470a}
   #balance{display:none;bottom:105px;left:50%;width:340px;height:18px;margin-left:-170px;border-radius:9px;background:linear-gradient(90deg,#e0445a,#ffd23f 12%,#3cc98a 25%,#3cc98a 75%,#ffd23f 88%,#e0445a)}
   #balance i{position:absolute;top:-6px;width:8px;height:30px;margin-left:-4px;background:#102b35;border-radius:4px}
   #balance b{position:absolute;bottom:30px;width:100%;text-align:center;font-size:24px;color:#c4470a}
@@ -3512,7 +3512,7 @@ const railInput = () => either((keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 :
 // ---------- wipeouts: blood on the snow (setting, off by default), and in first person the camera stays put while you tumble away, with an alarm ----------
 const bloodPool = (() => {
   const g = new THREE.Group(), geo = new THREE.CircleGeometry(1, 9), items = [];
-  for (let i = 0; i < 80; i++) {
+  for (let i = 0; i < (LITE ? 140 : 220); i++) {
     const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({color:i % 3 ? 0x7a0c12 : 0x5c080c, transparent:true, opacity:0.93, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2, fog:true}));
     m.visible = false; g.add(m); items.push(m);
   }
@@ -3561,7 +3561,7 @@ const goreSys = (() => {
   const headProp = head.clone(true); headProp.visible = false;
   const parts = [mk(headProp, 0.07, 'head'), mk(armProp, 0.08, 'limb')];
   const dropGeo = new THREE.TetrahedronGeometry(0.017), dropMat = new THREE.MeshBasicMaterial({color:0xa5121b});
-  const drops = []; for (let i = 0; i < 120; i++) drops.push(mk(new THREE.Mesh(dropGeo, dropMat), 0.03, 'drop'));
+  const drops = []; for (let i = 0; i < (LITE ? 240 : 400); i++) drops.push(mk(new THREE.Mesh(dropGeo, dropMat), 0.03, 'drop'));
   return {parts, drops, gash, headProp, armProp, n:0};
 })();
 const gwp = new THREE.Vector3(), gwq = new THREE.Quaternion(), gwi = new THREE.Vector3();
@@ -3599,7 +3599,9 @@ function goreBurst() {
     goreSound('thump');
   } else if (kind === 'neck' || kind === 'twist') goreSound('crack');
   else { goreSys.gash.visible = true; goreSound('thump'); }
-  for (let i = 0; i < 10; i++) splat(S.x, S.d, 0.15 + Math.random() * 0.25);
+  for (let i = 0; i < 26; i++) splat(S.x, S.d, 0.25 + Math.random() * 0.6);                    // a big red mess on the snow
+  riderIn.updateMatrixWorld(true); gushPoint(gwp);
+  for (let i = 0; i < 70; i++) goreDrop(gwp, 5, 5, 2.5);                                         // and a spray as it happens
 }
 function endInjury() {
   if (!goreInj) return;
@@ -3614,9 +3616,9 @@ function gushPoint(out) {
 function goreTick(dt) {
   if (goreInj && dt > 0) {
     goreInj.t += dt; goreInj.gush -= dt;
-    if (goreInj.gush <= 0 && goreInj.t < 3 && goreInj.kind !== 'twist' && goreInj.kind !== 'neck') {
-      goreInj.gush = 0.03; riderIn.updateMatrixWorld(true); gushPoint(gwp);
-      const n = goreInj.kind === 'crack' ? 2 : 4 - goreInj.t; for (let i = 0; i < n; i++) goreDrop(gwp, 1.6, 3, 1.5);
+    if (goreInj.gush <= 0 && goreInj.t < 4.5 && goreInj.kind !== 'twist' && goreInj.kind !== 'neck') {
+      goreInj.gush = 0.02; riderIn.updateMatrixWorld(true); gushPoint(gwp);
+      const n = goreInj.kind === 'crack' ? 5 : Math.max(3, Math.round(10 - goreInj.t * 1.5)); for (let i = 0; i < n; i++) goreDrop(gwp, 2.6, 4.5, 2);
     }
   }
   for (const o of [...goreSys.parts, ...goreSys.drops]) {
@@ -3629,7 +3631,7 @@ function goreTick(dt) {
       const gy = ground(m.position.x, -m.position.z) + o.r;
       if (m.position.y < gy) {
         m.position.y = gy;
-        if (o.kind === 'drop') { o.on = false; m.visible = false; if (Math.random() < 0.35) splat(m.position.x, -m.position.z, 0.05 + Math.random() * 0.08); continue; }
+        if (o.kind === 'drop') { o.on = false; m.visible = false; if (Math.random() < 0.65) splat(m.position.x, -m.position.z, 0.08 + Math.random() * 0.16); continue; }
         if (Math.abs(o.v.y) > 1.8) { splat(m.position.x, -m.position.z, 0.3); o.v.y *= -0.3; o.v.x *= 0.55; o.v.z *= 0.55; o.w.multiplyScalar(0.55); }
         else { o.v.set(0, 0, 0); o.w.set(0, 0, 0); o.rest = true; splat(m.position.x, -m.position.z, 0.35); }
       }
@@ -3654,12 +3656,12 @@ function reset() {
 
 let popTimer = 0;
 // how big a combo is: green = small, blue = medium, gold = big, rainbow = huge
-const COMBO_TIERS = [{color:'#46e07f', size:44, pop:1.18}, {color:'#4db3ff', size:56, pop:1.5}, {color:'#ffd23f', size:70, pop:1.9}, {color:'#fff', size:88, pop:2.4, rb:true}];
+const COMBO_TIERS = [{color:'#46e07f', size:20, pop:1.1}, {color:'#4db3ff', size:24, pop:1.25}, {color:'#ffd23f', size:28, pop:1.4}, {color:'#fff', size:34, pop:1.6, rb:true}];   // the live combo line: small, off to the bottom
 const tierOf = pts => pts < 2000 ? 0 : pts < 8000 ? 1 : pts < 25000 ? 2 : 3;
 function say(text, tier) {
   const pop = $('pop'), t = tier === undefined ? null : COMBO_TIERS[tier];
   pop.className = 'hud' + (t && t.rb ? ' rb' : ''); pop.style.color = t && !t.rb ? t.color : '';
-  pop.style.fontSize = t ? 'clamp(' + Math.round(46 + 10 * tier) + 'px,' + (8 + 1.8 * tier).toFixed(1) + 'vw,' + (104 + 30 * tier) + 'px)' : '';
+  pop.style.fontSize = t ? 'clamp(' + Math.round(20 + 3 * tier) + 'px,' + (2.6 + 0.5 * tier).toFixed(1) + 'vw,' + (36 + 8 * tier) + 'px)' : '';   // small: the pop-up must never cover the screen
   pop.textContent = text; pop.style.opacity = 1; popTimer = t ? 2.1 : 1.6;
   const k = t ? t.pop : 1.18;
   if (pop.animate) pop.animate(t && tier >= 2
@@ -3758,7 +3760,7 @@ function takeOff() {
 
 // ---------- falling: the rider and the scooter part company. "time" is how long before you are back up ----------
 // small = a tumble off the snow or a low hop, big = off a real jump, rail = the scooter catches on a thin rail
-const CRASH = {small:{time:1.5, keep:0.85, brake:7}, big:{time:2.1, keep:0.97, brake:8}, rail:{time:1.3, keep:0.2, brake:3}};
+const CRASH = {small:{time:1.4, keep:0.5, brake:12}, big:{time:1.8, keep:0.55, brake:13}, rail:{time:1.3, keep:0.2, brake:3}};   // a wipeout throws you a few metres, not across the park
 const onSlope = x => Math.max(-HALF_WIDTH, Math.min(HALF_WIDTH, x));
 function crash(rail, forward, toward) {
   const air = S.state === 'air', stance = S.sw ? Math.PI : 0;
@@ -3772,11 +3774,11 @@ function crash(rail, forward, toward) {
   const speed = S.v;
   if (rail) { const x = onSlope(railX + side * (0.5 + rail.w / 2)); S.ox += S.x - x; S.x = x; }   // clear of the rail
   const board = {x:rail ? railX : S.x, d:S.d, y:S.y + 0.45, vh:0, vx:0, vd:0, down:false, yaw, pitch:tilt, roll:0, wy:0, wp:0, wr:0, bounced:false};
-  if (kind === 'big') Object.assign(board, {vh:4.6, vx:-side * 2.8, vd:speed * 0.8, wy:side * 1.9, wp:-2.4, wr:side * 2.6});   // flies off
-  else if (kind === 'small') Object.assign(board, {vh:1.2, vx:-side * 2, vd:speed * 0.55, wy:side, wr:side * 3});
+  if (kind === 'big') Object.assign(board, {vh:3.2, vx:-side * 1.8, vd:speed * 0.5, wy:side * 1.9, wp:-2.4, wr:side * 2.6});   // flies off, but not far
+  else if (kind === 'small') Object.assign(board, {vh:1, vx:-side * 1.4, vd:speed * 0.35, wy:side, wr:side * 3});
   else board.vd = speed * 0.18;                                                              // jams almost where it is
   board.vy = board.vh - speed * SLOPE;                   // it starts off moving with the hill
-  S.wreck = {kind, t:0, side, front:forward ?? tilt < -0.4, yaw, tilt, vy:S.vy + (thin ? 0 : kind === 'big' ? 4.5 : 3), vx:side * (rail ? 1.7 : 3.4), board,
+  S.wreck = {kind, t:0, side, front:forward ?? tilt < -0.4, yaw, tilt, vy:S.vy + (thin ? 0 : kind === 'big' ? 2.8 : 1.8), vx:side * (rail ? 1.4 : 2.2), board,
              rail:thin ? rail : null, tum:0, spinV:thin ? 0 : -side * Math.min(15, 6 + speed * 0.4) * (S.flip < 0 ? -1 : 1), bn:0};
   S.v = kind === 'rail' ? Math.min(3.6, speed * CRASH.rail.keep) : speed * CRASH[kind].keep;
   S.state = 'crash'; S.crashT = CRASH[kind].time; S.line = []; S.charge = 0; S.manual = false; S.mTotal = 0; say('Wipeout! Line lost'); sfx.crash(kind, speed);
@@ -3786,7 +3788,7 @@ function crash(rail, forward, toward) {
 function wreckStep(dt) {
   const w = S.wreck, b = w.board;
   w.t += dt; S.crashT -= dt;
-  if (opt.gore === 'On' && !w.gore && w.kind !== 'rail' && w.t > 0.1 && (w.kind === 'big' || S.v > 6)) { w.gore = true; goreBurst(); }
+  if (opt.gore === 'On' && !w.gore && w.kind !== 'rail' && w.t > 0.1 && (w.kind === 'big' || S.v > 3)) { w.gore = true; goreBurst(); }
   if (opt.blood === 'On' && w.bt !== undefined && S.v > 1.2 && w.t < 1.8 && (w.bt -= dt) <= 0) { w.bt = 0.07; splat(S.x, S.d, 0.08 + Math.random() * 0.16); }
   // the rider drops to the snow, then slides on it and slows down. Real gravity, so a jump lip launches rather than snaps
   const floor = S.y <= ground(S.x, S.d) + 0.03;
@@ -3797,8 +3799,12 @@ function wreckStep(dt) {
   const upHigh = S.y > gy + 0.2;
   if (!w.rail) { w.tum += w.spinV * dt; if (!upHigh) w.spinV *= Math.exp(-(w.kind === 'big' ? 0.9 : 1.4) * dt); }
   if (S.y <= gy) {
-    if (!w.rail && w.vy < -4.5 && w.bn < 3) { w.bn++; w.vy = -w.vy * 0.34 + S.v * SLOPE * 0.4; S.y = gy + 0.02; w.spinV *= 0.9; w.vx += w.side * 1.2; }   // slams into the snow and bounces
+    if (!w.rail && w.vy < -4.5 && w.bn < 3) { w.bn++; w.vy = -w.vy * 0.25 + S.v * SLOPE * 0.3; S.y = gy + 0.02; w.spinV *= 0.85; w.vx += w.side * 0.6; }   // slams into the snow and bounces
     else { w.vy = Math.max(-S.v * 1.2, Math.min(S.v * 0.8, (gy - before) / dt)); S.y = gy; }
+  }
+  if (w.sink) {                                             // sinking into deep powder: down to the chest, with a puff of snow now and then
+    S.y = gy - Math.min(0.85, w.t * 1.3);
+    if (w.t < 0.8 && Math.random() < 0.5) flake(S.x + (Math.random() - 0.5), gy + 0.05, -S.d + (Math.random() - 0.5), (Math.random() - 0.5) * 1.5, 1 + Math.random() * 2, (Math.random() - 0.5) * 1.5, true);
   }
 
   if (w.rail) {                                             // hooked: it scrapes a little way and stops
@@ -3840,6 +3846,15 @@ function wreckStep(dt) {
 function tumble(words, skipD, skipX) {
   crash(); say(words);
   const w = S.wreck; S.v = 0; w.vx = 0; w.board.vd = 0; w.board.vx = 0; w.skipD = skipD; w.skipX = skipX;
+}
+function powderSink(nx, nd) {
+  const out = Math.sign(nx) || 1;
+  S.x = out * (HALF_WIDTH + 0.5); S.d = nd;
+  tumble('Sank into the powder!', nd + 2, out * (HALF_WIDTH - 2.6));
+  const w = S.wreck;
+  w.kind = 'small'; w.gore = true; w.sink = true; w.spinV = 0; w.vy = 0; w.vx = 0; w.tum = 0; S.crashT = 1.3;     // no tumbling, no blood: it just swallows you
+  w.board.vh = 0; w.board.vy = 0; w.board.down = true; w.board.vd = 0; w.board.wy = w.board.wp = w.board.wr = 0;
+  for (let i = 0; i < 40; i++) flake(S.x + (Math.random() - 0.5) * 1.6, S.y + 0.1, -S.d + (Math.random() - 0.5) * 1.6, (Math.random() - 0.5) * 3, 1 + Math.random() * 3, (Math.random() - 0.5) * 3, i % 2 === 0);
 }
 const fallIn = pit => tumble('Down the crevasse!', pit.d + pit.len + 4, S.x);
 function smack(nx, nd) {
@@ -4161,7 +4176,9 @@ function step(dt) {
 
   let nx = S.x + Math.sin(S.dir) * S.v * dt;
   const nd = Math.max(0, S.d + Math.cos(S.dir) * S.v * dt);
-  nx = Math.max(-HALF_WIDTH, Math.min(HALF_WIDTH, nx));
+  // no invisible wall: ride off the groomed run and you sink into deep powder and get put back on the piste (a real wall to ride keeps its wall)
+  if (!(air && S.pipeAir) && !walled(nx, nd)) { if (Math.abs(nx) > HALF_WIDTH + 0.6) return powderSink(nx, nd); }
+  else nx = Math.max(-HALF_WIDTH, Math.min(HALF_WIDTH, nx));
   if (air && S.pipeAir) nx = Math.max(-S.pipeAir, Math.min(S.pipeAir, nx));
   if (MOUNTAIN && treeHit(nx, nd, S.y)) {                                         // straight into a tree: you get up beside it
     const clear = [2.4, -2.4, 4, -4, 6, -6].map(o => onSlope(lastTree.x + o)).find(x => !treeHit(x, S.d + 2, S.y)) ?? onSlope(lastTree.x + 2.4);
